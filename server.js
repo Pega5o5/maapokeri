@@ -32,12 +32,13 @@ function log(g,line){g.history.unshift(line);g.history.length=Math.min(g.history
 function sessionState(g,viewer){
   const dealt=g.phase!=='lobby';
   return {
-    code:g.code,phase:g.phase,maxPlayers:g.maxPlayers,hostId:g.hostId,dealerId:g.dealerId,
+    code:g.code,phase:g.phase,variant:g.variant,maxPlayers:g.maxPlayers,hostId:g.hostId,dealerId:g.dealerId,
     activeId:g.phase==='playing'?g.players[g.active].id:null,stage:g.stage,
     deadline:g.phase==='playing'?g.deadline:null,turnSeconds:TURN_MS/1000,serverNow:Date.now(),
     turns:g.turns,handId:g.handId,revision:g.revision,me:{id:viewer.id,name:viewer.name},
     players:g.players.map(p=>({id:p.id,name:p.name,cards:dealt?p.cards.map(c=>c.faceUp?pub(c):null):[],
-      open:dealt?openCount(p):0,online:[...g.subscribers].some(s=>s.playerId===p.id)})),
+      open:dealt?openCount(p):0,secretAvailable:dealt&&g.variant==='secret'&&!!p.secret,online:[...g.subscribers].some(s=>s.playerId===p.id)})),
+    mySecret:dealt&&g.variant==='secret'&&viewer.secret?pub(viewer.secret):null,
     stockCount:dealt?g.stock.length:null,discardCount:dealt?g.discard.length:null,
     discardTop:dealt?pub(g.discard.at(-1)):null,
     pending:g.phase==='playing'&&g.pending?pub(g.pending.card):null,
@@ -56,13 +57,15 @@ function broadcast(g){
     catch{g.subscribers.delete(client);}
   }
 }
-function player(name){return {id:crypto.randomUUID(),name:nameOf(name),token:token(),cards:[],lastChat:0};}
+function player(name){return {id:crypto.randomUUID(),name:nameOf(name),token:token(),cards:[],secret:null,lastChat:0};}
 function create(body){
   if(rooms.size>=500)fail('Palvelin on täynnä.',503);
   const maxPlayers=Number(body.maxPlayers);
   if(!Number.isInteger(maxPlayers)||maxPlayers<2||maxPlayers>6)fail('Pelaajamäärä on 2–6.');
+  const variant=body.variant===undefined?'classic':body.variant;
+  if(!['classic','secret'].includes(variant))fail('Tuntematon pelimuoto.');
   const p=player(body.name);
-  const g={code:newCode(),phase:'lobby',stage:null,maxPlayers,hostId:p.id,dealerId:p.id,players:[p],
+  const g={code:newCode(),variant,phase:'lobby',stage:null,maxPlayers,hostId:p.id,dealerId:p.id,players:[p],
     stock:[],discard:[],active:0,deadline:null,timer:null,pending:null,intent:null,turns:0,handId:0,
     ranking:null,history:[],chat:[],chatSeq:0,revision:0,subscribers:new Set(),updated:Date.now()};
   rooms.set(g.code,g);return {code:g.code,token:p.token,playerId:p.id};
@@ -104,12 +107,10 @@ function complete(g){
 }
 function autoFlip(g){
   const p=g.players[g.active],slot=p.cards.findIndex(c=>!c.faceUp);
-  // Jos nostettu kortti oli nostopakasta, hylätään juuri se — ei nosteta toista.
-  if(g.pending?.source==='stock')g.discard.push(g.pending.card);
-  else{
-    if(g.pending?.source==='discard')g.discard.push(g.pending.card);
-    const c=draw(g);if(c)g.discard.push(c);
-  }
+  // Käyttämätön nostettu kortti palautetaan avopakkaan.
+  // Ilman nostoa käännetään ylimmäinen nostokortti avopakkaan.
+  if(g.pending)g.discard.push(g.pending.card);
+  else {const c=draw(g);if(c)g.discard.push(c);}
   if(slot>=0){p.cards[slot].faceUp=true;log(g,`${p.name}: aika loppui. ${label(p.cards[slot])} kääntyi automaattisesti.`);}
   complete(g);g.updated=Date.now();
 }
@@ -117,7 +118,10 @@ function start(g,p){
   if(p.id!==g.hostId)fail('Vain järjestäjä voi aloittaa.',403);
   if(g.phase!=='lobby'||g.players.length<2)fail('Tarvitaan vähintään kaksi pelaajaa odotushuoneeseen.',409);
   const deck=newDeck();
-  for(const pl of g.players)pl.cards=Array.from({length:5},()=>({...deck.pop(),faceUp:false}));
+  for(const pl of g.players){
+    pl.cards=Array.from({length:5},()=>({...deck.pop(),faceUp:false}));
+    pl.secret=g.variant==='secret'?deck.pop():null;
+  }
   g.discard=[deck.pop()];g.stock=deck;g.phase='playing';g.handId++;g.turns=0;g.history=[];g.ranking=null;g.pending=null;g.intent=null;
   log(g,'Uusi jako. Jakaja aloittaa.');begin(g,g.players.findIndex(pl=>pl.id===g.dealerId));
 }
@@ -137,7 +141,7 @@ function action(g,p,b){
   }else if(type==='again'){
     if(g.phase!=='done'||p.id!==g.hostId)fail('Uusi jako ei ole mahdollinen.',409);
     g.phase='lobby';g.stage=null;g.stock=[];g.discard=[];g.history=[];g.ranking=null;
-    g.players.forEach(p=>p.cards=[]);
+    g.players.forEach(p=>{p.cards=[];p.secret=null;});
   }else{
     if(g.phase!=='playing')fail('Peli ei ole käynnissä.',409);
     if(p.id!==g.players[g.active].id)fail('Ei ole sinun vuorosi.',403);
@@ -150,17 +154,33 @@ function action(g,p,b){
       g.pending={card:c,source:type==='take'?'discard':'stock'};
       g.intent=type==='take'?'swap':type==='flip'?'flip':null;
       g.stage=type==='draw'?'decide':'choose';
+    }else if(type==='secret'){
+      if(g.variant!=='secret'||!p.secret)fail('Salaista korttia ei ole käytettävissä.',409);
+      if(g.intent==='secret'&&g.stage==='choose'){
+        // Korttia voi painaa uudelleen, jos haluaa peruuttaa ennen paikan valintaa.
+        if(!g.pending){g.stage='select';g.intent=null;}
+        else if(g.pending.source==='stock'){g.stage='decide';g.intent=null;}
+        else {g.stage='choose';g.intent='swap';}
+      }else if(['select','decide','choose'].includes(g.stage)){
+        g.intent='secret';g.stage='choose';
+      }else fail('Salaisen kortin käyttö ei ole mahdollista.',409);
     }else if(type==='intent'){
       if(g.stage!=='decide'||!['swap','flip'].includes(b.intent))fail('Valinta ei ole mahdollinen.',409);
       g.intent=b.intent;g.stage='choose';
     }else if(type==='slot'){
-      if(g.stage!=='choose'||!g.pending||!Number.isInteger(b.slot)||b.slot<0||b.slot>4)fail('Valitse pimeä kortti.',409);
+      if(g.stage!=='choose'||(!g.pending&&g.intent!=='secret')||!Number.isInteger(b.slot)||b.slot<0||b.slot>4)fail('Valitse pimeä kortti.',409);
       const old=p.cards[b.slot];if(old.faceUp)fail('Kortti on jo auki.',409);
       if(g.intent==='swap'){
         p.cards[b.slot]={...g.pending.card,faceUp:true};g.discard.push(old);
         log(g,`${p.name} vaihtoi kortin: ${label(p.cards[b.slot])}.`);
       }else if(g.intent==='flip'){
         old.faceUp=true;g.discard.push(g.pending.card);log(g,`${p.name} käänsi kortin: ${label(old)}.`);
+      }else if(g.intent==='secret'){
+        // Jo nostettu kortti menee ensin avopakkaan, minkä jälkeen
+        // pöydästä poistettu kortti käännetään avopakan ylimmäiseksi.
+        if(g.pending)g.discard.push(g.pending.card);
+        p.cards[b.slot]={...p.secret,faceUp:true};p.secret=null;g.discard.push(old);
+        log(g,`${p.name} pelasi salaisen korttinsa: ${label(p.cards[b.slot])}.`);
       }else fail('Valitse ensin kortin käyttö.');
       complete(g);
     }else fail('Tuntematon toiminto.');
@@ -212,5 +232,5 @@ const server=http.createServer(async(req,res)=>{
 });
 const cleanup=setInterval(()=>{for(const [code,g] of rooms)if(!g.subscribers.size&&Date.now()-g.updated>86400000){clearTimeout(g.timer);rooms.delete(code);}},3600000);
 cleanup.unref();
-if(require.main===module)server.listen(PORT,'0.0.0.0',()=>console.log('Maapokeri 2.0: portti '+PORT));
+if(require.main===module)server.listen(PORT,'0.0.0.0',()=>console.log('Maapokeri 3.0: portti '+PORT));
 module.exports={server,rooms,sessionState,autoFlip};
