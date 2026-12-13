@@ -9,6 +9,7 @@
   let state=null,session=null,events=null,connected=false,offset=0,busy=false,chatBusy=false;
   let seenChat=0,results=false,chatOpen=false,toastTimer,boardKey='',openedAt=0,retryTimer,connectionGeneration=0;
   let flipKeys=new Set(),pendingFlip=false,discardFlash=false,stockFlash=false,audio=null,sound=true;
+  let secretNotice=null,secretNoticeTimer=null;
   try{sound=localStorage.getItem('maapokeri:sound')!=='off';}catch{}
   function notify(message){toast.textContent=message;toast.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('visible'),3200);}
   function unlockAudio(){
@@ -62,13 +63,22 @@
       else{notify('Yhteys katkesi — yritetään uudelleen.');retryTimer=setTimeout(()=>connect(s),2200);}
     }
   }
-  function visualKey(s){return JSON.stringify([s.phase,s.variant,s.handId,s.turns,s.stage,s.activeId,s.deadline,s.pending,s.pendingSource,s.intent,s.discardTop,s.stockCount,s.dealerId,s.mySecret,s.players.map(p=>[p.id,p.name,p.cards,p.secretAvailable])]);}
+  function visualKey(s){return JSON.stringify([s.phase,s.variant,s.handId,s.turns,s.stage,s.activeId,s.deadline,s.pending,s.pendingSource,s.intent,s.discardTop,s.stockCount,s.dealerId,s.mySecret,s.lastSecretPlay?.id,s.players.map(p=>[p.id,p.name,p.cards,p.secretAvailable])]);}
   function update(next){
     if(state&&next.code===state.code&&next.revision<state.revision)return;
     const old=state,oldKey=boardKey;
     const sameHand=old?.handId===next.handId&&old?.code===next.code;
     state=next;offset=next.serverNow-Date.now();
-    if(!old||old.code!==next.code){seenChat=next.chat?.at(-1)?.id||0;results=false;}
+    if(!old||old.code!==next.code){seenChat=next.chat?.at(-1)?.id||0;results=false;secretNotice=null;clearTimeout(secretNoticeTimer);}
+    // Ilmoita salaisen kortin käytöstä kaikille muille pelaajille.
+    if(sameHand&&old?.phase==='playing'&&next.lastSecretPlay?.id&&next.lastSecretPlay.id!==old.lastSecretPlay?.id){
+      const used=next.lastSecretPlay;
+      if(used.playerId!==next.me.id){
+        secretNotice={...used};clearTimeout(secretNoticeTimer);
+        secretNoticeTimer=setTimeout(()=>{if(secretNotice?.id===used.id){secretNotice=null;if(state?.code===next.code)render();}},3100);
+        cardSound();tone(784,.09,.16,.03,'triangle');tone(988,.20,.20,.035,'triangle');
+      }
+    }
     const key=visualKey(next);
     if(key!==oldKey){
       flipKeys=new Set();pendingFlip=false;discardFlash=false;stockFlash=false;
@@ -101,7 +111,7 @@
     return `<span class="card ${cls}${animate&&c?' turning':''}" aria-label="${cardText(c)}">${animate&&c?'<span class="flip-back"><span class="card-back"><i>✦</i></span></span>':''}${face}</span>`;
   }
   function header(right=''){
-    return `<header class="header"><div class="brand"><span class="brand-icon">♠</span><span>MAAPOKERI</span><small>3.0</small></div><div class="header-tools">${right}<button data-act="sound" class="icon-btn" aria-label="${sound?'Mykistä äänet':'Ota äänet käyttöön'}" title="Peliäänet">${sound?'♫':'♫̸'}</button>${state?'<button data-act="chat" class="icon-btn chat-trigger" aria-label="Avaa chat">☏<span class="unread" hidden></span></button>':''}</div></header>`;
+    return `<header class="header"><div class="brand"><span class="brand-icon">♠</span><span>MAAPOKERI</span><small>3.1</small></div><div class="header-tools">${right}<button data-act="sound" class="icon-btn" aria-label="${sound?'Mykistä äänet':'Ota äänet käyttöön'}" title="Peliäänet">${sound?'♫':'♫̸'}</button>${state?'<button data-act="chat" class="icon-btn chat-trigger" aria-label="Avaa chat">☏<span class="unread" hidden></span></button>':''}</div></header>`;
   }
   function home(code=''){
     app.innerHTML=`<div class="start-screen">${header()}<section class="welcome"><div class="suits">♠ <span>♥</span> ♣ <span>♦</span></div><div class="eyebrow">PELAA KAVERIESI KANSSA VERKOSSA</div><h1>Maapokeri.<br>Valitse oma tyylisi.</h1><p>Viisi pimeää pöytäkorttia. 30 sekuntia per vuoro.</p></section><div class="entry-grid">
@@ -117,8 +127,8 @@
       ${host?`<label for="dealer-select">Jakaja / aloittaja</label><select id="dealer-select">${state.players.map(p=>`<option value="${p.id}" ${p.id===state.dealerId?'selected':''}>${esc(p.name)}</option>`).join('')}</select><button class="btn gold start" data-act="start" ${state.players.length<2?'disabled':''}>Aloita peli</button>`:'<p>Odotetaan järjestäjää…</p>'}<button class="text-btn" data-act="leave">Takaisin aloitukseen</button></section></div>`;
   }
   function rival(p){
-    const active=p.id===state.activeId,secretMode=state.variant==='secret';
-    return `<section class="rival ${active?'active':''}" aria-label="${esc(p.name)}: ${p.open}/5 avointa korttia"><div class="rival-cards">${p.cards.map((c,i)=>`<span class="rival-slot" style="--i:${i}">${card(c,'mini',flipKeys.has(p.id+':'+i))}</span>`).join('')}</div>${secretMode?`<div class="rival-secret" title="${p.secretAvailable?'Salainen kortti vielä käytettävissä':'Salainen kortti käytetty'}">${p.secretAvailable?card(null,'secret-mini'):'<span class="secret-spent">–</span>'}</div>`:''}<div class="rival-details"><b>${esc(p.name)}</b><small>${p.open}/5 auki</small></div><span class="turn-dot ${active?'live':''}" title="${active?'Pelaajan vuoro':'Odottaa'}"></span></section>`;
+    const active=p.id===state.activeId,secretMode=state.variant==='secret',usedNow=secretNotice?.playerId===p.id;
+    return `<section class="rival ${active?'active':''} ${usedNow?'secret-used-now':''}" aria-label="${esc(p.name)}: ${p.open}/5 avointa korttia"><div class="rival-cards">${p.cards.map((c,i)=>`<span class="rival-slot" style="--i:${i}">${card(c,'mini',flipKeys.has(p.id+':'+i))}</span>`).join('')}</div>${secretMode?`<div class="rival-secret" title="${p.secretAvailable?'Salainen kortti vielä käytettävissä':'Salainen kortti käytetty'}">${p.secretAvailable?'<span class="secret-status-symbol">✦<small>VARALLA</small></span>':'<span class="secret-status-symbol">✓<small>KÄYTETTY</small></span>'}</div>`:''}<div class="rival-details"><b>${esc(p.name)}</b><small>${p.open}/5 auki${secretMode?' · '+(p.secretAvailable?'✦ VARALLA':'✓ KÄYTETTY'):''}</small></div><span class="turn-dot ${active?'live':''}" title="${active?'Pelaajan vuoro':'Odottaa'}"></span></section>`;
   }
   function own(me){
     const mine=state.phase==='playing'&&state.activeId===me.id;
@@ -133,8 +143,8 @@
     const can=state.phase==='playing'&&state.activeId===state.me.id&&state.stage==='select';
     const canDraw=state.stockCount>0||state.discardCount>1;
     return `<section class="piles"><button class="pile ${can&&canDraw?'available':''} ${stockFlash?'pile-flash':''}" data-move="draw" ${can&&canDraw?'':'disabled'} aria-label="Nosta nostopakasta"><span class="pile-label">NOSTOPAKKA</span>${canDraw?card(null,'pile-card'):'<span class="empty pile-card">–</span>'}<small>${state.stockCount} korttia</small></button>
-      ${state.pendingPresent?`<div class="pile pending"><span class="pile-label">NOSTETTU</span>${card(state.pending,'pile-card',pendingFlip)}<small>${cardText(state.pending)}</small></div>`:'<div class="table-mark" aria-hidden="true">✦</div>'}
-      <button class="pile ${can&&state.discardTop?'available':''} ${discardFlash?'pile-flash':''}" data-move="take" ${can&&state.discardTop?'':'disabled'} aria-label="Ota avopakasta"><span class="pile-label">AVOPAKKA</span>${state.discardTop?card(state.discardTop,'pile-card'):'<span class="empty pile-card">–</span>'}<small>${state.discardTop?cardText(state.discardTop):'Tyhjä'}</small></button></section>`;
+      ${state.pendingPresent?`<div class="pile pending"><span class="pile-label">NOSTETTU</span>${card(state.pending,'pile-card',pendingFlip)}<small>${cardText(state.pending)}</small></div>`:''}
+      ${!state.pendingPresent?`<button class="pile ${can&&state.discardTop?'available':''} ${discardFlash?'pile-flash':''}" data-move="take" ${can&&state.discardTop?'':'disabled'} aria-label="Ota avopakasta"><span class="pile-label">AVOPAKKA</span><span class="discard-stack">${state.discardTop?card(state.discardTop,'pile-card'):'<span class="empty pile-card">–</span>'}</span><small>${state.discardTop?cardText(state.discardTop):'Tyhjä'}</small></button>`:''}</section>`;
   }
   function controls(){
     if(state.phase==='done')return '<div class="controls done"><div><b>Jako päättyi</b><small>Katso kaikki kortit rauhassa.</small></div><button class="btn gold" data-act="results" '+(Date.now()-openedAt<800?'disabled':'')+'>Näytä tulokset</button></div>';
@@ -160,7 +170,7 @@
     return `<div class="game-screen players-${state.players.length} ${state.variant==='secret'?'secret-mode':'classic-mode'}">
       ${header('<span class="room-chip">'+state.code+'</span><span id="network" class="network" title="Yhteys"></span>')}
       <section class="turn-bar"><div><b class="${mine?'your-turn':''}">${state.phase==='done'?'JAKO PÄÄTTYI':mine?'SINUN VUOROSI':'VUOROSSA: '+esc(active?.name)}</b><span class="mode-tag">${state.variant==='secret'?'✦ SALAINEN':'♠ PERINTEINEN'}</span><strong id="seconds">—</strong></div><div class="time-track"><i id="time-fill"></i></div></section>
-      <div class="table-area"><div class="rivals">${others.map(rival).join('')}</div>${piles()}${own(me)}</div>
+      <div class="table-area">${secretNotice&&state.variant==='secret'?`<div class="secret-announcement" role="status" aria-live="polite"><span class="secret-announcement-icon">✦</span><span><b>${esc(secretNotice.name)} käytti salaisen kortin!</b><small>Pöytään ilmestyi ${cardText(secretNotice.card)} · salainen kortti on nyt käytetty.</small></span></div>`:''}<div class="rivals">${others.map(rival).join('')}</div>${piles()}${own(me)}</div>
       ${controls()}<div class="foot"><button data-act="share">Kutsu</button><span>${esc(state.history[0]||'')}</span><button data-act="leave">Poistu</button></div>${resultView()}</div>`;
   }
   function render(){
