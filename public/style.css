@@ -49,3 +49,86 @@
 @keyframes secret-row-flash {0%,100% {filter:brightness(1)}45% {filter:brightness(1.37)}}
 @media (max-width:360px) {.rival-secret {width:34px;padding:1px 2px}.secret-announcement {padding:8px;gap:6px}.secret-announcement b {font-size:.72rem}.secret-announcement small {font-size:.57rem}}
 @media(prefers-reduced-motion:reduce) {.secret-announcement,.rival.secret-used-now{animation:none!important}}
+
+/* Maapokeri 3.2 — korttiohjaus, kulta, korostetut tapahtumat ja Busto. */
+.own-secret .card.secret-card{
+  border-radius:6px;
+  outline:2px solid rgba(243,197,101,.72);
+  outline-offset:2px;
+  box-shadow:0 0 0 1px #8f713c,0 0 10px 2px #e7ae4b29,0 4px 11px #071a19b5;
+}
+.own-secret .card.secret-card::after{
+  content:"";
+  position:absolute;inset:-4px;pointer-events:none;border-radius:8px;
+  border:1px solid #fff4bc5e;
+}
+.own-secret-wrap .secret-label{color:#f4d28b;text-shadow:0 0 9px #f7b75545;}
+.own-secret.selectable .card.secret-card{
+  outline-color:#ffe6a3;
+  box-shadow:0 0 0 2px #c79b50,0 0 16px 3px #ffd67b78;
+}
+.own-secret.chosen .card.secret-card{outline:2.5px solid #fff2c5;box-shadow:0 0 16px 5px #ffe2a37d;}
+.pile.pending.available{
+  border-color:#ffdf92;
+  background:#ffe5a914;
+  box-shadow:0 0 0 1px #f1c97e88,0 0 17px #eec27570;
+}
+.pile.pending.available .pile-label{
+  color:#fff1b7;text-shadow:0 0 7px #ffd98c70;
+  font-size:clamp(.47rem,1.8vw,.58rem);
+}
+.pile.pending.available .pile-card{outline:2px solid #ffe4a0;outline-offset:2px;}
+/* 0.84 s gives the eye a moment to follow the card's face. */
+.turning{animation:turn-card-v32 .84s cubic-bezier(.27,.1,.25,1) both;}
+.flip-back{animation:hide-back-v32 .84s both;}
+@keyframes turn-card-v32{
+  0%{transform:translateY(0) scale(.96) rotateY(0);filter:brightness(.85)}
+  26%{transform:translateY(-7px) scale(1.09) rotateY(45deg);filter:brightness(1.18)}
+  49%{transform:translateY(-9px) scale(1.1) rotateY(90deg);filter:brightness(1.55)}
+  51%{transform:translateY(-9px) scale(1.1) rotateY(-90deg);filter:brightness(1.55)}
+  73%{transform:translateY(-5px) scale(1.07) rotateY(-38deg);filter:brightness(1.2)}
+  100%{transform:translateY(0) scale(1) rotateY(0);filter:brightness(1)}
+}
+@keyframes hide-back-v32{0%,49.9%{visibility:visible}50%,100%{visibility:hidden}}
+.card.entering {animation:card-arrive-v32 .72s cubic-bezier(.18,.67,.2,1) both;}
+@keyframes card-arrive-v32{
+  0%{opacity:.3;transform:translateY(-12px) rotate(-8deg) scale(.83);filter:brightness(1.7)}
+  55%{opacity:1;transform:translateY(4px) rotate(3deg) scale(1.09);filter:brightness(1.28)}
+  100%{opacity:1;transform:translateY(0) rotate(0) scale(1);filter:brightness(1)}
+}
+@keyframes glow-v32{0%,100%{filter:drop-shadow(0 0 3px #fbd993c2);transform:translateY(0)}
+  50%{filter:drop-shadow(0 0 13px #ffe5a8);transform:translateY(-3px)}}
+.own-slot.selectable,.own-secret.selectable,.pile.available{animation:glow-v32 1.95s ease-in-out infinite;}
+@keyframes pile-glint-v32{
+  0%{opacity:0;transform:translateX(-22px)}
+  35%{opacity:.85}
+  100%{opacity:0;transform:translateX(26px)}
+}
+.pile.pile-flash::after{animation:pile-glint-v32 .92s ease-out both;}
+.own-slot.tapped,.own-secret.tapped,.pile.tapped{animation:tap-burst .38s ease-out!important;}
+.own-area{position:relative;}
+.busto-bubble{
+  position:absolute;z-index:11;right:9px;bottom:calc(100% + 7px);
+  display:block;padding:9px 14px;border:2px solid #ffca7e;
+  border-radius:18px 18px 4px 18px;background:linear-gradient(145deg,#fbd896,#f1a35e);
+  color:#522711;font-size:clamp(.9rem,4vw,1.25rem);font-weight:1000;
+  white-space:nowrap;letter-spacing:-.03em;box-shadow:0 5px 24px #0008;
+  transform-origin:90% 100%;animation:busto-pop .9s cubic-bezier(.17,.95,.24,1.35) both;
+}
+.busto-bubble::after{content:"";position:absolute;right:12px;top:100%;border:8px solid transparent;border-top-color:#f1a35e;}
+@keyframes busto-pop{
+  0%{opacity:0;transform:translateY(18px) scale(.38) rotate(-8deg)}
+  50%{opacity:1;transform:translateY(-8px) scale(1.16) rotate(3deg)}
+  74%{transform:translateY(2px) scale(.96)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+.busto-inline{color:#ffd096!important;font-weight:950;letter-spacing:.025em;animation:busto-ink 1.4s ease-in-out 2;}
+@keyframes busto-ink{50%{text-shadow:0 0 7px #ffc87e;filter:brightness(1.4)}}
+.result-row.busto-result{border-color:#e1a56f;background:#5a362a;}
+.busto-result-text{margin-top:5px!important;color:#ffd69a!important;font-size:.73rem!important;font-weight:950!important;}
+@media (max-width:360px){.pile.pending.available .pile-label{font-size:.46rem}.busto-bubble{font-size:.86rem;padding:6px 9px}}
+@media(prefers-reduced-motion:reduce){
+  .turning,.flip-back,.card.entering,.own-slot.selectable,.own-secret.selectable,
+  .pile.available,.pile.pile-flash::after,.busto-bubble,.busto-inline{animation:none!important}
+  .flip-back{display:none!important}
+}

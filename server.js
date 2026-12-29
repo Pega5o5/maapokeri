@@ -164,13 +164,24 @@ function action(g,p,b){
       }else if(['select','decide','choose'].includes(g.stage)){
         g.intent='secret';g.stage='choose';
       }else fail('Salaisen kortin käyttö ei ole mahdollista.',409);
+    }else if(type==='keep'){
+      // Nostettua korttia painamalla se valitaan pidettäväksi, myös salaisen
+      // kortin alustavan valinnan jälkeen.
+      if(!g.pending||!['decide','choose'].includes(g.stage))fail('Nostettua korttia ei voi pitää.',409);
+      g.intent='swap';g.stage='choose';
     }else if(type==='intent'){
       if(g.stage!=='decide'||!['swap','flip'].includes(b.intent))fail('Valinta ei ole mahdollinen.',409);
       g.intent=b.intent;g.stage='choose';
     }else if(type==='slot'){
-      if(g.stage!=='choose'||(!g.pending&&g.intent!=='secret')||!Number.isInteger(b.slot)||b.slot<0||b.slot>4)fail('Valitse pimeä kortti.',409);
+      const immediateFlip=g.stage==='decide'&&g.pending?.source==='stock';
+      if(!(g.stage==='choose'||immediateFlip)||(!g.pending&&g.intent!=='secret')||!Number.isInteger(b.slot)||b.slot<0||b.slot>4)fail('Valitse pimeä kortti.',409);
       const old=p.cards[b.slot];if(old.faceUp)fail('Kortti on jo auki.',409);
-      if(g.intent==='swap'){
+      if(immediateFlip){
+        // Pimeän pöytäkortin suora painallus hylkää nostetun ja kääntää
+        // valitun pimeän kortin samassa palvelintoiminnossa.
+        old.faceUp=true;g.discard.push(g.pending.card);
+        log(g,`${p.name} hylkäsi nostetun ja käänsi kortin: ${label(old)}.`);
+      }else if(g.intent==='swap'){
         p.cards[b.slot]={...g.pending.card,faceUp:true};g.discard.push(old);
         log(g,`${p.name} vaihtoi kortin: ${label(p.cards[b.slot])}.`);
       }else if(g.intent==='flip'){
@@ -233,5 +244,5 @@ const server=http.createServer(async(req,res)=>{
 });
 const cleanup=setInterval(()=>{for(const [code,g] of rooms)if(!g.subscribers.size&&Date.now()-g.updated>86400000){clearTimeout(g.timer);rooms.delete(code);}},3600000);
 cleanup.unref();
-if(require.main===module)server.listen(PORT,'0.0.0.0',()=>console.log('Maapokeri 3.1: portti '+PORT));
+if(require.main===module)server.listen(PORT,'0.0.0.0',()=>console.log('Maapokeri 3.2: portti '+PORT));
 module.exports={server,rooms,sessionState,autoFlip};
