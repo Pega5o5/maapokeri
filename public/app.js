@@ -135,7 +135,7 @@
     return worst>1&&state.ranking.some(p=>p.id===id&&p.place===worst);
   }
   function header(right=''){
-    return `<header class="header"><div class="brand"><span class="brand-icon">♠</span><span>MAAPOKERI</span><small>3.2</small></div><div class="header-tools">${right}<button data-act="sound" class="icon-btn" aria-label="${sound?'Mykistä äänet':'Ota äänet käyttöön'}" title="Peliäänet">${sound?'♫':'♫̸'}</button>${state?'<button data-act="chat" class="icon-btn chat-trigger" aria-label="Avaa chat">☏<span class="unread" hidden></span></button>':''}</div></header>`;
+    return `<header class="header"><div class="brand"><span class="brand-icon">♠</span><span>MAAPOKERI</span><small>3.3</small></div><div class="header-tools">${right}<button data-act="sound" class="icon-btn" aria-label="${sound?'Mykistä äänet':'Ota äänet käyttöön'}" title="Peliäänet">${sound?'♫':'♫̸'}</button>${state?'<button data-act="chat" class="icon-btn chat-trigger" aria-label="Avaa chat">☏<span class="unread" hidden></span></button>':''}</div></header>`;
   }
   function home(code=''){
     app.innerHTML=`<div class="start-screen">${header()}<section class="welcome"><div class="suits">♠ <span>♥</span> ♣ <span>♦</span></div><div class="eyebrow">PELAA KAVERIESI KANSSA VERKOSSA</div><h1>Maapokeri.<br>Valitse oma tyylisi.</h1><p>Viisi pimeää pöytäkorttia. 30 sekuntia per vuoro.</p></section><div class="entry-grid">
@@ -160,27 +160,26 @@
     const secretMode=state.variant==='secret',hasSecret=!!state.mySecret;
     const secretCan=mine&&hasSecret&&['select','decide','choose'].includes(state.stage);
     const secretChosen=state.intent==='secret'&&state.stage==='choose'&&allowed;
-    const secretButton=secretMode?`<div class="own-secret-wrap"><span class="secret-label">SALAINEN</span><button class="own-secret ${secretCan?'selectable':''} ${secretChosen?'chosen':''}" data-move="secret" ${secretCan?'':'disabled'} aria-label="${hasSecret?'Salainen korttisi: '+cardText(state.mySecret):'Salainen kortti on käytetty'}">${hasSecret?card(state.mySecret,'secret-card'):'<span class="secret-empty">KÄYTETTY</span>'}</button></div>`:'';
+    const secretButton=secretMode?`<div class="own-secret-wrap"><span class="secret-label">SALAINEN</span><button class="own-secret ${secretCan?'selectable':''} ${secretChosen?'chosen':''}" data-move="secret" ${secretCan?'':'disabled'} aria-pressed="${secretChosen}" aria-label="${hasSecret?'Salainen korttisi: '+cardText(state.mySecret):'Salainen kortti on käytetty'}">${hasSecret?card(state.mySecret,'secret-card'):'<span class="secret-empty">KÄYTETTY</span>'}</button></div>`:'';
     return `<section class="own-area ${mine?'my-turn':''}"><div class="own-heading"><div class="own-name"><strong>SINÄ · ${esc(me.name)}</strong><small>${me.open}/5 avointa</small></div>${mine?'<span class="your-chip">● SINUN VUOROSI</span>':'<span class="waiting-chip">ODOTAT VUOROA</span>'}</div><div class="own-cards">${me.cards.map((c,i)=>`<button class="own-slot ${allowed&&!c?'selectable':''}" data-slot="${i}" ${allowed&&!c?'':'disabled'} aria-label="Oma pöytäkortti ${i+1}: ${!c&&state.stage==='decide'?'käännä ja hylkää nostettu kortti':cardText(c)}">${card(c,'large',flipKeys.has(me.id+':'+i))}</button>`).join('')}${secretButton}</div>${lost?'<span class="busto-bubble" role="status">Taas Busto!</span>':''}</section>`;
   }
   function piles(){
     const can=state.phase==='playing'&&state.activeId===state.me.id&&state.stage==='select';
     const canDraw=state.stockCount>0||state.discardCount>1;
     const canKeep=state.phase==='playing'&&state.activeId===state.me.id&&state.pendingPresent&&['decide','choose'].includes(state.stage);
+    const keepChosen=state.intent==='swap'&&state.stage==='choose'&&state.pendingPresent;
     return `<section class="piles"><button class="pile ${can&&canDraw?'available':''} ${stockFlash?'pile-flash':''}" data-move="draw" ${can&&canDraw?'':'disabled'} aria-label="Nosta nostopakasta"><span class="pile-label">NOSTOPAKKA</span>${canDraw?card(null,'pile-card'):'<span class="empty pile-card">–</span>'}<small>${state.stockCount} korttia</small></button>
-      ${state.pendingPresent?`<button class="pile pending ${canKeep?'available':''}" data-move="keep" ${canKeep?'':'disabled'} aria-label="Pidä nostettu kortti ${cardText(state.pending)}"><span class="pile-label">NOSTETTU · PAINA PITÄÄKSESI</span>${card(state.pending,'pile-card'+(pendingEnter?' entering':''),pendingFlip)}<small>${cardText(state.pending)}</small></button>`:''}
+      ${state.pendingPresent?`<button class="pile pending ${canKeep?'available':''} ${keepChosen?'selected':''}" data-move="keep" ${canKeep?'':'disabled'} aria-pressed="${keepChosen}" aria-label="Nostettu kortti ${cardText(state.pending)}${keepChosen?', valittu':''}"><span class="pile-label">NOSTETTU</span>${card(state.pending,'pile-card'+(pendingEnter?' entering':''),pendingFlip)}<small>${cardText(state.pending)}</small></button>`:''}
       ${!state.pendingPresent?`<button class="pile ${can&&state.discardTop?'available':''} ${discardFlash?'pile-flash':''}" data-move="take" ${can&&state.discardTop?'':'disabled'} aria-label="Ota avopakasta"><span class="pile-label">AVOPAKKA</span><span class="discard-stack">${state.discardTop?card(state.discardTop,'pile-card'):'<span class="empty pile-card">–</span>'}</span><small>${state.discardTop?cardText(state.discardTop):'Tyhjä'}</small></button>`:''}</section>`;
   }
+
   function controls(){
-    if(state.phase==='done')return '<div class="controls done"><div><b>Jako päättyi</b><small>Katso kaikki kortit rauhassa.</small></div><button class="btn gold" data-act="results" '+(Date.now()-openedAt<800?'disabled':'')+'>Näytä tulokset</button></div>';
-    if(state.activeId!==state.me.id){
-      const p=state.players.find(p=>p.id===state.activeId);
-      const what=state.stage==='decide'?'miettii nostamaansa korttia':state.intent==='secret'?'käyttää salaista korttia':state.stage==='choose'?'valitsee pöytäkorttia':'valitsee pakan';
-      return `<div class="controls waiting"><b>${esc(p?.name)} ${what}…</b><small>${state.pendingPresent?'Nostettu kortti näkyy pöydän keskellä.':'Odota omaa vuoroasi.'}</small></div>`;
-    }
-    if(state.stage==='select')return `<div class="controls waiting"><b>Kosketa nosto- tai avopakkaa.</b><small>${state.variant==='secret'&&state.mySecret?'Voit myös käyttää salaista korttiasi.':'Valitse nostettava kortti suoraan pakasta.'}</small></div>`;
-    if(state.stage==='decide')return `<div class="controls waiting"><b>Kosketa nostettua korttia uudelleen pitääksesi sen.</b><small>Hylkää ja käännä: kosketa pimeää pöytäkorttia${state.mySecret?' tai kultaista salaista korttia':''}.</small></div>`;
-    return `<div class="controls waiting"><b>${state.intent==='secret'?'Kosketa pimeää korttia, jonka salaisella korvaat.':state.intent==='swap'?'Kosketa pimeää korttia, jonka vaihdat.':'Kosketa pimeää korttia, jonka käännät.'}</b><small>${state.intent==='secret'?'Salainen kortti uudelleen = peru valinta. Voit myös painaa nostettua korttia pitääksesi sen.':'Hehkuvat kortit ovat valittavissa.'}</small></div>`;
+    // Pelivuorossa ei näytetä ohje- tai päätöspainikkeita: kortit ohjaavat peliä.
+    if(state.phase==='done')
+      return '<div class="controls done"><div><b>Jako päättyi</b><small>Katso kaikki kortit rauhassa.</small></div><button class="btn gold" data-act="results" '+(Date.now()-openedAt<800?'disabled':'')+'>Näytä tulokset</button></div>';
+    if(state.activeId===state.me.id)return '';
+    const p=state.players.find(p=>p.id===state.activeId);
+    return `<div class="controls waiting"><b>${esc(p?.name||'Pelaaja')} pelaa…</b></div>`;
   }
   function resultView(){
     if(!results||!state.ranking)return '';
@@ -248,7 +247,7 @@
   app.addEventListener('change',e=>{if(e.target.id==='dealer-select')action('dealer',{playerId:e.target.value});});
   app.addEventListener('click',e=>{
     const slot=e.target.closest('[data-slot]');if(slot){if(!slot.disabled){tapFeedback(slot);action('slot',{slot:Number(slot.dataset.slot)});}return;}
-    const move=e.target.closest('[data-move]');if(move){if(move.disabled)return;tapFeedback(move);const m=move.dataset.move;if(m==='swap'||m==='discard')action('intent',{intent:m==='swap'?'swap':'flip'});else action(m);return;}
+    const move=e.target.closest('[data-move]');if(move){if(move.disabled)return;tapFeedback(move);action(move.dataset.move);return;}
     const btn=e.target.closest('[data-act]');if(!btn||btn.disabled)return;
     switch(btn.dataset.act){
       case 'sound':sound=!sound;try{localStorage.setItem('maapokeri:sound',sound?'on':'off');}catch{}if(sound){unlockAudio();tone(659,0,.16);}btn.textContent=sound?'♪':'♪̶';btn.setAttribute('aria-label',sound?'Mykistä äänet':'Ota äänet käyttöön');notify(sound?'Äänet päällä':'Äänet pois');break;

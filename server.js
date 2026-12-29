@@ -165,10 +165,19 @@ function action(g,p,b){
         g.intent='secret';g.stage='choose';
       }else fail('Salaisen kortin käyttö ei ole mahdollista.',409);
     }else if(type==='keep'){
-      // Nostettua korttia painamalla se valitaan pidettäväksi, myös salaisen
-      // kortin alustavan valinnan jälkeen.
-      if(!g.pending||!['decide','choose'].includes(g.stage))fail('Nostettua korttia ei voi pitää.',409);
-      g.intent='swap';g.stage='choose';
+      // Nostettu kortti on valittava kohde. Uusi painallus poistaa valinnan.
+      // Avopakasta otettu kortti palautetaan silloin takaisin avopakkaan.
+      if(!g.pending||!['decide','choose'].includes(g.stage))fail('Nostettua korttia ei voi valita.',409);
+      if(g.intent==='swap'&&g.stage==='choose'){
+        if(g.pending.source==='discard'){
+          g.discard.push(g.pending.card);
+          g.pending=null;g.stage='select';g.intent=null;
+        }else{
+          g.intent=null;g.stage='decide';
+        }
+      }else{
+        g.intent='swap';g.stage='choose';
+      }
     }else if(type==='intent'){
       if(g.stage!=='decide'||!['swap','flip'].includes(b.intent))fail('Valinta ei ole mahdollinen.',409);
       g.intent=b.intent;g.stage='choose';
@@ -244,5 +253,5 @@ const server=http.createServer(async(req,res)=>{
 });
 const cleanup=setInterval(()=>{for(const [code,g] of rooms)if(!g.subscribers.size&&Date.now()-g.updated>86400000){clearTimeout(g.timer);rooms.delete(code);}},3600000);
 cleanup.unref();
-if(require.main===module)server.listen(PORT,'0.0.0.0',()=>console.log('Maapokeri 3.2: portti '+PORT));
+if(require.main===module)server.listen(PORT,'0.0.0.0',()=>console.log('Maapokeri 3.3: portti '+PORT));
 module.exports={server,rooms,sessionState,autoFlip};

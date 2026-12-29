@@ -132,3 +132,39 @@
   .pile.available,.pile.pile-flash::after,.busto-bubble,.busto-inline{animation:none!important}
   .flip-back{display:none!important}
 }
+
+/* Maapokeri 3.3: selkeä valittuna / ei valittuna -korttikieli. */
+.pile.pending.selected{
+  border:2px solid #fff3bd!important;
+  background:linear-gradient(145deg,#fae59c32,#426342b0)!important;
+  box-shadow:0 0 0 2px #f4c66b88,0 0 20px 5px #ffe39d99,inset 0 0 14px #f5cd7a38!important;
+  animation:selected-card-breathe 2.2s ease-in-out infinite!important;
+}
+.pile.pending.selected .pile-card{
+  outline:2.5px solid #ffefb5!important;
+  outline-offset:3px!important;
+  filter:drop-shadow(0 0 10px #ffe4a8ba);
+}
+.pile.pending.selected .pile-label{
+  color:#fff1b7;
+}
+.own-secret.chosen{
+  animation:selected-card-breathe 2.2s ease-in-out infinite!important;
+  border-radius:8px;
+  background:#f7d88e15;
+  box-shadow:0 0 0 2px #ffe29a99;
+}
+.own-secret.chosen .card.secret-card{
+  outline:3px solid #fff5c8;
+  outline-offset:3px;
+  box-shadow:0 0 20px 5px #ffe4a89e;
+}
+@keyframes selected-card-breathe{
+  0%,100%{filter:drop-shadow(0 0 5px #f5db8c99);transform:translateY(-2px)}
+  50%{filter:drop-shadow(0 0 12px #fff0b3c9);transform:translateY(-4px)}
+}
+/* Omalla vuorolla ei varata tilaa turhille ohjeriveille. */
+.game-screen .table-area{min-height:0;}
+@media(prefers-reduced-motion:reduce){
+  .pile.pending.selected,.own-secret.chosen{animation:none!important}
+}
